@@ -1,0 +1,32 @@
+{
+  "name": "vpti-ls-netlify",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "npm --prefix frontend install && npm --prefix frontend run build",
+    "dev:api": "tsx scripts/dev-server.ts",
+    "db:setup": "tsx scripts/db-setup.ts",
+    "db:seed": "tsx scripts/seed.ts --yes",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0",
+    "exceljs": "^4.4.0",
+    "hono": "^4.6.0",
+    "jose": "^5.9.0",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^1.13.0",
+    "@netlify/functions": "^2.8.2",
+    "@types/node": "^20.14.0",
+    "@types/pg": "^8.11.0",
+    "dotenv": "^16.4.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.1.0"
+  }
+}
