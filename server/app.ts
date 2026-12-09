@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { getPool } from "./db";
-import { HttpError } from "./errors";
+import { ConfigError, HttpError } from "./errors";
 import { auth } from "./routes/auth";
 import { ls } from "./routes/ls";
 import { monitoring } from "./routes/monitoring";
@@ -21,6 +21,7 @@ app.use("*", async (c, next) => {
 });
 
 app.onError((err, c) => {
+  if (err instanceof ConfigError) console.error("Konfigurasi server bermasalah:", err.message);
   if (err instanceof HttpError) return c.json({ detail: err.message }, err.status as any);
   console.error("Unhandled error on", c.req.path, err);
   return c.json({ detail: "Terjadi kesalahan pada server" }, 500);
@@ -29,7 +30,12 @@ app.notFound((c) => c.json({ detail: "Not Found" }, 404));
 
 app.get("/api/health", async (c) => {
   try { await getPool().query("select 1"); }
-  catch { return c.json({ status: "error", db: "down" }, 503); }
+  catch (err: any) {
+    console.error("Health check: database tidak dapat dihubungi:", err?.code ?? "", err?.message ?? err);
+    // Hanya jenis masalah yang dikembalikan, tanpa detail koneksi/secret.
+    const reason = err instanceof ConfigError ? err.message : `koneksi database gagal${err?.code ? ` (${err.code})` : ""}`;
+    return c.json({ status: "error", db: "down", reason }, 503);
+  }
   return c.json({ status: "ok", db: "ok", version: "2.0.0" });
 });
 

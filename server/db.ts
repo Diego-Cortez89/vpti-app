@@ -1,4 +1,5 @@
 import pg from "pg";
+import { ConfigError } from "./errors";
 
 let pool: pg.Pool | undefined;
 
@@ -9,13 +10,28 @@ export type Db = {
 export function getPool(): pg.Pool {
   if (!pool) {
     const raw = process.env.DATABASE_URL?.trim();
-    if (!raw) throw new Error("DATABASE_URL belum diatur");
+    if (!raw) {
+      throw new ConfigError(
+        "DATABASE_URL belum diatur pada environment function. Jika variabel baru ditambahkan, lakukan deploy ulang."
+      );
+    }
 
-    const u = new URL(raw);
+    let u: URL;
+    try {
+      u = new URL(raw.replace(/^["']|["']$/g, ""));
+    } catch {
+      throw new ConfigError("DATABASE_URL tidak valid (harus berformat postgresql://USER:PASSWORD@HOST/DB)");
+    }
+    if (!/^postgres(ql)?:$/.test(u.protocol)) {
+      throw new ConfigError("DATABASE_URL harus diawali postgresql://");
+    }
     const local = ["localhost", "127.0.0.1"].includes(u.hostname);
 
-    if (!local && !u.searchParams.has("sslmode")) {
-      u.searchParams.set("sslmode", "require");
+    // pg saat ini memperlakukan require/prefer/verify-ca sebagai verify-full; tulis eksplisit
+    // agar perilakunya tetap (verifikasi sertifikat TLS) dan peringatan di log hilang.
+    if (!local) {
+      const mode = u.searchParams.get("sslmode");
+      if (!mode || ["require", "prefer", "verify-ca"].includes(mode)) u.searchParams.set("sslmode", "verify-full");
     }
 
     pool = new pg.Pool({
