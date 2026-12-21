@@ -85,7 +85,7 @@ export function Dashboard({ token, user, open, tick }: Props) {
         </div>
       </div>
 
-      {showCreate && <CreateLsForm token={token} onClose={() => setShowCreate(false)} onSaved={(id) => { setShowCreate(false); load(); open(id); }} />}
+      {showCreate && <CreateLsForm token={token} defaultOfficer={user.full_name} onClose={() => setShowCreate(false)} onSaved={(id) => { setShowCreate(false); load(); open(id); }} />}
 
       {summary && stats && (
         <>
@@ -194,13 +194,13 @@ function Explorer({ token, open, tick, stages }: { token: string; open: (id: num
 }
 
 
-function CreateLsForm({ token, onClose, onSaved }: { token: string; onClose: () => void; onSaved: (id: number) => void }) {
-  const [form, setForm] = useState({ ls_number: "", pi_number: "", customer: "", commodity: "", weight_kg: "", destination: "", officer: "" });
+function CreateLsForm({ token, onClose, onSaved, defaultOfficer }: { token: string; onClose: () => void; onSaved: (id: number) => void; defaultOfficer: string }) {
+  const [form, setForm] = useState({ ls_number: "", pi_number: "", customer: "", commodity: "", weight_kg: "", destination: "", officer: defaultOfficer });
   const [docs, setDocs] = useState("Invoice, Packing List, Sertifikat Asal");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const change = (key: keyof typeof form, value: string) => setForm(old => ({ ...old, [key]: value }));
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: import("react").FormEvent) => {
     e.preventDefault(); setError(""); setBusy(true);
     try {
       const result = await api<{ id: number }>("/api/ls", token, { method: "POST", body: {
