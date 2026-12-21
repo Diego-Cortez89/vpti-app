@@ -13,7 +13,7 @@ export const ACTION_LABEL: Record<string, string> = {
   complete_physical: "Simpan hasil pemeriksaan fisik", submit_field_report: "Kirim laporan lapangan",
   final_verify: "Verifikasi final → ajukan approval", approve_issue: "Setujui & terbitkan LS", reject_issue: "Tolak (kembalikan ke verifikasi final)",
 };
-export const FIELD_LABEL: Record<string, string> = { weight_kg: "Berat (kg)", destination: "Tujuan", commodity: "Komoditas" };
+export const FIELD_LABEL: Record<string, string> = { weight_kg: "Berat (kg)", destination: "Tujuan", commodity: "Komoditas", customer: "Nama Customer" };
 
 export const fmt = (s: string | null | undefined) =>
   s ? new Date(s).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "-";
