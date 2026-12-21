@@ -37,6 +37,7 @@ export function Dashboard({ token, user, open, tick }: Props) {
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [range, setRange] = useState<7 | 14>(14);
+  const [showCreate, setShowCreate] = useState(false);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -72,6 +73,7 @@ export function Dashboard({ token, user, open, tick }: Props) {
           <p className="text-sm text-slate-300">Ringkasan operasional LS dari data aplikasi yang sedang berjalan</p>
         </div>
         <div className="flex items-center gap-2 text-xs">
+          {["admin", "supervisor", "verifikator"].includes(user.role) && <button onClick={() => setShowCreate(true)} className="rounded-lg bg-emerald-500 px-3 py-2 font-semibold text-slate-950">+ Input LS Baru</button>}
           <span className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
             <span className={`h-2 w-2 rounded-full ${paused ? "bg-slate-500" : "bg-emerald-400"}`} />
             <b>{paused ? "Jeda" : "Live"}</b><span className="text-slate-400">• {now.toLocaleTimeString("id-ID")}</span>
@@ -82,6 +84,8 @@ export function Dashboard({ token, user, open, tick }: Props) {
           </button>
         </div>
       </div>
+
+      {showCreate && <CreateLsForm token={token} onClose={() => setShowCreate(false)} onSaved={(id) => { setShowCreate(false); load(); open(id); }} />}
 
       {summary && stats && (
         <>
@@ -186,5 +190,50 @@ function Explorer({ token, open, tick, stages }: { token: string; open: (id: num
       </div>
       <LsList rows={rows} open={open} />
     </section>
+  );
+}
+
+
+function CreateLsForm({ token, onClose, onSaved }: { token: string; onClose: () => void; onSaved: (id: number) => void }) {
+  const [form, setForm] = useState({ ls_number: "", pi_number: "", customer: "", commodity: "", weight_kg: "", destination: "", officer: "" });
+  const [docs, setDocs] = useState("Invoice, Packing List, Sertifikat Asal");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const change = (key: keyof typeof form, value: string) => setForm(old => ({ ...old, [key]: value }));
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(""); setBusy(true);
+    try {
+      const result = await api<{ id: number }>("/api/ls", token, { method: "POST", body: {
+        ...form, weight_kg: Number(form.weight_kg), documents: docs.split(",").map(x => x.trim()).filter(Boolean)
+      }});
+      onSaved(result.id);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  const field = (key: keyof typeof form, label: string, placeholder = label, type = "text") => (
+    <label className="block space-y-1 text-sm"><span className="font-medium text-slate-700">{label}</span>
+      <input required type={type} min={type === "number" ? "1" : undefined} className={inputCls} value={form[key]} onChange={e => change(key, e.target.value)} placeholder={placeholder} />
+    </label>
+  );
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-3" onClick={onClose}>
+      <form onSubmit={submit} onClick={e => e.stopPropagation()} className="max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-2xl">
+        <div className="flex items-center justify-between"><div><h3 className="text-lg font-bold">Input Data LS Baru</h3><p className="text-xs text-slate-500">Data akan disimpan ke PostgreSQL dan masuk tahap Pengajuan.</p></div>
+          <button type="button" onClick={onClose} className="text-2xl text-slate-500">×</button></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {field("ls_number", "Nomor LS")}
+          {field("pi_number", "Nomor PI")}
+          {field("customer", "Nama Customer")}
+          {field("commodity", "Komoditas")}
+          {field("weight_kg", "Berat (kg)", "Masukkan berat dalam kg", "number")}
+          {field("destination", "Negara / Tujuan")}
+          <div className="sm:col-span-2">{field("officer", "Petugas / Surveyor")}</div>
+          <label className="block space-y-1 text-sm sm:col-span-2"><span className="font-medium text-slate-700">Dokumen yang harus diverifikasi (pisahkan dengan koma)</span>
+            <input className={inputCls} value={docs} onChange={e => setDocs(e.target.value)} required /></label>
+        </div>
+        {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        <div className="flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded border px-4 py-2 text-sm">Batal</button>
+          <button disabled={busy} className="rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Menyimpan…" : "Simpan ke Database"}</button></div>
+      </form>
+    </div>
   );
 }
