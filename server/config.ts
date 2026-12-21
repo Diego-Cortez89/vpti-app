@@ -3,7 +3,7 @@ export const STAGES = ["Pengajuan", "Verifikasi Dokumen", "Verifikasi Fisik", "L
 
 // Batas SLA per tahap (jam kalender)
 export const SLA_HOURS: Record<string, number> = {
-  "Pengajuan": 4, "Verifikasi Dokumen": 24, "Verifikasi Fisik": 24, "Laporan Lapangan": 24,
+  "Pengajuan": 24, "Verifikasi Dokumen": 24, "Verifikasi Fisik": 24, "Laporan Lapangan": 24,
   "Verifikasi Final": 12, "Revisi": 24, "Menunggu Approval": 12,
 };
 
