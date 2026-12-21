@@ -1,3 +1,5 @@
+import { ConfigError } from "./errors";
+
 export const STAGES = ["Pengajuan", "Verifikasi Dokumen", "Verifikasi Fisik", "Laporan Lapangan",
   "Verifikasi Final", "Revisi", "Menunggu Approval", "Terbit"];
 
@@ -15,7 +17,7 @@ export function jwtSecret(): Uint8Array {
   const s = process.env.JWT_SECRET ?? "";
   // 48 bytes random base64url (64 chars) is recommended for HS256.
   if (s.length < 64 || !/^[A-Za-z0-9_-]+$/.test(s)) {
-    throw new Error("JWT_SECRET wajib berupa secret base64url acak minimal 64 karakter");
+    throw new ConfigError("JWT_SECRET wajib berupa secret base64url acak minimal 64 karakter");
   }
   return new TextEncoder().encode(s);
 }
