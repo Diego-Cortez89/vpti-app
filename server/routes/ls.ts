@@ -11,7 +11,7 @@ import { LS_SELECT, iso, lsRow } from "../views";
 import { APPROVER, STAFF, availableActions, finalVerifier, runAction } from "../workflow";
 
 export const ls = new Hono<AppEnv>();
-const FIELDS = ["weight_kg", "destination", "commodity"];
+const FIELDS = ["weight_kg", "destination", "commodity", "customer"];
 const bodyOf = async (c: any) => (await c.req.json().catch(() => ({}))) as Record<string, any>;
 const idOf = (c: any, name = "id") => { const n = Number(c.req.param(name)); if (!Number.isInteger(n)) throw new HttpError(404, "Not Found"); return n; };
 
@@ -64,6 +64,52 @@ ls.get("/api/ls", authed(), async (c) => {
   return c.json(rows);
 });
 
+
+/** Membuat record LS baru beserta PI, dokumen awal, histori, versi, dan audit dalam satu transaksi. */
+ls.post("/api/ls", authed(...STAFF), async (c) => {
+  const user = c.get("user");
+  const b = await bodyOf(c);
+  const lsNumber = String(b.ls_number ?? "").trim();
+  const piNumber = String(b.pi_number ?? "").trim();
+  const customer = String(b.customer ?? "").trim();
+  const commodity = String(b.commodity ?? "").trim();
+  const officer = String(b.officer ?? user.full_name).trim();
+  const destination = String(b.destination ?? "").trim();
+  const weight = Number(b.weight_kg);
+  const docs = Array.isArray(b.documents) ? b.documents : ["Invoice", "Packing List", "Sertifikat Asal"];
+  if (!lsNumber || lsNumber.length > 30) throw new HttpError(422, "Nomor LS wajib diisi (maks. 30 karakter)");
+  if (!piNumber || piNumber.length > 30) throw new HttpError(422, "Nomor PI wajib diisi (maks. 30 karakter)");
+  if (!customer || customer.length > 100) throw new HttpError(422, "Nama customer wajib diisi (maks. 100 karakter)");
+  if (!commodity || commodity.length > 100) throw new HttpError(422, "Komoditas wajib diisi (maks. 100 karakter)");
+  if (!officer || officer.length > 100) throw new HttpError(422, "Petugas wajib diisi (maks. 100 karakter)");
+  if (!destination || destination.length > 100) throw new HttpError(422, "Negara/tujuan wajib diisi (maks. 100 karakter)");
+  if (!Number.isSafeInteger(weight) || weight <= 0) throw new HttpError(422, "Berat harus berupa angka bulat positif (kg)");
+  if (!docs.length || docs.length > 20 || docs.some((x: unknown) => typeof x !== "string" || !String(x).trim() || String(x).length > 100))
+    throw new HttpError(422, "Daftar dokumen tidak valid");
+  return c.json(await tx(async db => {
+    if (await one(db, "SELECT 1 FROM ls WHERE lower(ls_number)=lower($1)", [lsNumber]))
+      throw new HttpError(409, "Nomor LS sudah terdaftar");
+    if (await one(db, "SELECT 1 FROM pi WHERE lower(pi_number)=lower($1)", [piNumber]))
+      throw new HttpError(409, "Nomor PI sudah terdaftar");
+    const pi = await one(db, "INSERT INTO pi (pi_number, customer, commodity) VALUES ($1,$2,$3) RETURNING id",
+      [piNumber, customer, commodity]);
+    const l = await one(db, `INSERT INTO ls
+      (ls_number, pi_id, stage, officer, submitted_at, due_at, stage_entered_at, weight_kg, destination)
+      VALUES ($1,$2,'Pengajuan',$3,now(),now()+interval '5 days',now(),$4,$5) RETURNING id`,
+      [lsNumber, pi.id, officer, weight, destination]);
+    for (const name of [...new Set(docs.map((x: string) => x.trim()))]) {
+      await db.query("INSERT INTO documents (ls_id, name, status) VALUES ($1,$2,'Menunggu')", [l.id, name]);
+    }
+    await db.query("INSERT INTO stage_history (ls_id, from_stage, to_stage, by_user, note) VALUES ($1,NULL,'Pengajuan',$2,'Data LS dibuat melalui form input')",
+      [l.id, user.username]);
+    await addVersion(db, l.id, 1, { ls_number: lsNumber, pi_number: piNumber, customer, commodity, weight_kg: weight, destination, officer },
+      user.username, "Data awal LS");
+    await audit(db, user.username, "LS_CREATE", "LS", l.id, `${lsNumber} / ${piNumber} / ${customer}`);
+    await notify(db, `LS baru ${lsNumber} telah dibuat dan menunggu verifikasi dokumen`, { lsId: l.id, role: "verifikator" });
+    return { id: l.id, message: "Data LS berhasil disimpan ke database" };
+  }), 201);
+});
+
 ls.get("/api/ls/:id", authed(), async (c) => {
   const id = idOf(c);
   const d = await buildDetail(id, c.get("user"));
@@ -95,7 +141,7 @@ ls.post("/api/ls/:id/documents/:docId/verify", authed(...STAFF), async (c) => {
 });
 
 // ---------- Revisi & approval ----------
-const getField = (l: any, f: string) => String(f === "weight_kg" ? l.weight_kg : f === "destination" ? l.destination : l.commodity);
+const getField = (l: any, f: string) => String(f === "weight_kg" ? l.weight_kg : f === "destination" ? l.destination : f === "customer" ? l.customer : l.commodity);
 
 ls.post("/api/ls/:id/revisions", authed(...STAFF), async (c) => {
   const user = c.get("user"), lsId = idOf(c);
@@ -145,6 +191,7 @@ ls.post("/api/revisions/:id/decide", authed(...APPROVER), async (c) => {
       status = "Disetujui";
       if (r.field === "weight_kg") l.weight_kg = Number(r.new_value);
       else if (r.field === "destination") l.destination = r.new_value;
+      else if (r.field === "customer") { l.customer = r.new_value; await db.query("UPDATE pi SET customer=$1 WHERE id=$2", [r.new_value, l.pi_id]); }
       else { l.commodity = r.new_value; await db.query("UPDATE pi SET commodity=$1 WHERE id=$2", [r.new_value, l.pi_id]); }
       l.version += 1;
       await db.query("UPDATE ls SET weight_kg=$1, destination=$2, version=$3 WHERE id=$4", [l.weight_kg, l.destination, l.version, l.id]);
