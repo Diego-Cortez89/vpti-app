@@ -32,23 +32,31 @@ async function requestR2(method: "PUT" | "GET", key: string, body?: Buffer, cont
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const date = amzDate.slice(0, 8);
   const payloadHash = sha256(body ?? Buffer.alloc(0));
-  const headers: Record<string, string> = {
+  const canonicalHeaderValues: Record<string, string> = {
     host,
     "x-amz-content-sha256": payloadHash,
     "x-amz-date": amzDate,
   };
-  if (method === "PUT") headers["content-type"] = contentType ?? "application/octet-stream";
-  const signedHeaders = Object.keys(headers).sort().join(";");
-  const canonicalHeaders = Object.keys(headers).sort().map(k => `${k}:${headers[k].trim()}\n`).join("");
+  const requestHeaders: Record<string, string> = {
+    "x-amz-content-sha256": payloadHash,
+    "x-amz-date": amzDate,
+  };
+  if (method === "PUT") {
+    const type = contentType ?? "application/octet-stream";
+    canonicalHeaderValues["content-type"] = type;
+    requestHeaders["content-type"] = type;
+  }
+  const signedHeaders = Object.keys(canonicalHeaderValues).sort().join(";");
+  const canonicalHeaders = Object.keys(canonicalHeaderValues).sort().map(k => `${k}:${canonicalHeaderValues[k].trim()}\n`).join("");
   const canonicalRequest = [method, new URL(url).pathname, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
   const scope = `${date}/auto/s3/aws4_request`;
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
   const signature = createHmac("sha256", signingKey(secret, date)).update(stringToSign).digest("hex");
-  headers.authorization = `AWS4-HMAC-SHA256 Credential=${access}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+  requestHeaders.authorization = `AWS4-HMAC-SHA256 Credential=${access}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
   const response = await fetch(url, {
     method,
-    headers,
+    headers: requestHeaders,
     body: method === "PUT" ? body : undefined,
   });
   if (method === "GET" && response.status === 404) return null;
