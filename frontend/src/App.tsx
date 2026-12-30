@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { Dashboard } from "./Dashboard";
+import Register from "./Register";
 import DetailModal from "./Detail";
 import { I } from "./icons";
 import { Admin, Approvals, Reports, SlaPage } from "./pages";
@@ -26,7 +27,7 @@ const Logo = () => (
   <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-sm font-bold text-slate-900">LS</div>
 );
 
-function Login({ onLogin }: { onLogin: (t: string, u: User) => void }) {
+function Login({ onLogin, onRegister }: { onLogin: (t: string, u: User) => void; onRegister: () => void }) {
   const [username, setU] = useState("admin");
   const [password, setP] = useState("");
   const [err, setErr] = useState("");
@@ -52,6 +53,7 @@ function Login({ onLogin }: { onLogin: (t: string, u: User) => void }) {
         <input className={inputCls} type="password" value={password} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && submit()} placeholder="Password" />
         {err && <p className="text-sm text-red-600">{err}</p>}
         <button onClick={submit} className="w-full rounded-lg bg-emerald-500 py-2 font-semibold text-slate-900">Masuk</button>
+        <div className="text-center text-xs text-slate-400">Belum memiliki akun? <button onClick={onRegister} className="font-semibold text-emerald-300 underline">Daftar perusahaan</button></div>
       </div>
     </div>
   );
@@ -96,9 +98,10 @@ export default function App() {
   const [tick, setTick] = useState(0);
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [registering, setRegistering] = useState(false);
 
   if (!token || !user)
-    return <Login onLogin={(t, u) => { sessionStorage.setItem("token", t); sessionStorage.setItem("user", JSON.stringify(u)); setToken(t); setUser(u); }} />;
+    return registering ? <Register onBack={() => setRegistering(false)} /> : <Login onRegister={() => setRegistering(true)} onLogin={(t, u) => { sessionStorage.setItem("token", t); sessionStorage.setItem("user", JSON.stringify(u)); setToken(t); setUser(u); }} />;
 
   const logout = () => { sessionStorage.clear(); location.reload(); };
   const P = { token, user, open: setDetail, tick };
