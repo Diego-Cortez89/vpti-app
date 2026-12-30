@@ -1,19 +1,19 @@
 # VPTI LS Monitoring (Netlify edition)
 
-Frontend React + TypeScript di Netlify, backend **Node.js/TypeScript (Hono) sebagai Netlify Functions**, database **Postgres eksternal**, lampiran di **Netlify Blobs**. Kontrak API `/api/...` sama dengan versi Python, sehingga frontend tidak berubah.
+Frontend React + TypeScript di Netlify, backend **Node.js/TypeScript (Hono) sebagai Netlify Functions**, database **Prisma Postgres (PostgreSQL eksternal)**, lampiran di **Cloudflare R2 (private bucket)**. Kontrak API `/api/...` sama dengan versi Python, sehingga frontend tidak berubah.
 
 ```mermaid
 flowchart LR
   B[Browser] --> N[Netlify CDN: frontend React]
   B -->|/api/*| F[Function api.ts - Hono]
   F --> P[(Postgres: Neon/Supabase)]
-  F --> L[(Netlify Blobs: lampiran)]
+  F --> L[(Cloudflare R2: private attachments)]
   C1[Scheduled sla-scan tiap 5 menit] --> P
   C2[Scheduled demo-reset harian] --> P
 ```
 
 ## 1. Siapkan database gratis
-Buat database Postgres di Neon atau Supabase (cek syarat paket gratis masing-masing), lalu salin connection string. Bila ada pilihan, pakai yang "pooled".
+Buat database PostgreSQL di Prisma Postgres, lalu salin pooled connection string. Panduan lengkap Prisma Postgres + Cloudflare R2 ada di [docs/PRISMA-R2-SETUP.md](docs/PRISMA-R2-SETUP.md).
 
 ## 2. Jalankan lokal (Windows PowerShell)
 ```powershell
@@ -27,12 +27,12 @@ npm run dev:api               # API di http://localhost:8000  (terminal 1)
 
 cd frontend; npm install; npm run dev   # terminal 2 -> http://localhost:5173
 ```
-Lampiran file hanya berfungsi di Netlify (atau `npx netlify dev`); lokal dengan `dev:api` unggahan menjawab 503.
+Unggahan lampiran memakai Cloudflare R2; atur variabel R2 di `.env` lokal atau environment Netlify sebelum menguji upload/download.
 
 ## 3. Deploy ke Netlify
 1. Push proyek ke GitHub (`.env` sudah di-ignore).
 2. Netlify: **Add new site -> Import an existing project**, pilih repo. Build command, publish dir, dan folder functions otomatis dibaca dari `netlify.toml`.
-3. **Site configuration -> Environment variables**: `DATABASE_URL`, `JWT_SECRET` (base64url acak minimal 64 karakter), `JWT_ISSUER=vpti-ls-api`, `JWT_AUDIENCE=vpti-ls-frontend`, `MAX_UPLOAD_MB=4`. Jangan set `DEMO_MODE=1` pada database produksi.
+3. **Site configuration -> Environment variables**: `DATABASE_URL`, `JWT_SECRET` (base64url acak minimal 64 karakter), `JWT_ISSUER=vpti-ls-api`, `JWT_AUDIENCE=vpti-ls-frontend`, `MAX_UPLOAD_MB=4`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, dan `R2_BUCKET_NAME`. Jangan set `DEMO_MODE=1` pada database produksi.
 4. Deploy, lalu buka `https://NAMA-SITE.netlify.app/api/health` (harus `{"status":"ok",...}`).
 5. Tabel dan data demo dibuat dari komputer Anda (langkah 2) ke database yang sama. Build Netlify tidak menjalankan migrasi.
 

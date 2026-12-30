@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { getStore } from "@netlify/blobs";
+import { putR2Object, getR2Object } from "../r2";
 import { randomUUID } from "node:crypto";
 import { MAX_UPLOAD_MB } from "../config";
 import { getPool, one, q, tx } from "../db";
@@ -208,18 +209,13 @@ ls.post("/api/revisions/:id/decide", authed(...APPROVER), async (c) => {
   }));
 });
 
-// ---------- Lampiran (Netlify Blobs) ----------
+// ---------- Lampiran (Cloudflare R2 private bucket) ----------
 const ALLOWED: Record<string, { magic: number[]; mime: string }> = {
   ".pdf": { magic: [0x25, 0x50, 0x44, 0x46], mime: "application/pdf" },
   ".png": { magic: [0x89, 0x50, 0x4e, 0x47], mime: "image/png" },
   ".jpg": { magic: [0xff, 0xd8], mime: "image/jpeg" },
   ".jpeg": { magic: [0xff, 0xd8], mime: "image/jpeg" },
 };
-const blobStore = () => {
-  try { return getStore("attachments"); }
-  catch { throw new HttpError(503, "Penyimpanan lampiran hanya tersedia di Netlify (atau 'netlify dev')"); }
-};
-
 ls.post("/api/ls/:id/attachments", authed(...STAFF), async (c) => {
   const user = c.get("user"), lsId = idOf(c);
   const form = await c.req.parseBody();
@@ -238,7 +234,7 @@ ls.post("/api/ls/:id/attachments", authed(...STAFF), async (c) => {
   if (!l) throw new HttpError(404, "LS tidak ditemukan");
   if (l.stage === "Terbit") throw new HttpError(409, "LS sudah terbit");
   const stored = randomUUID() + ext;
-  await blobStore().set(stored, buf);
+  await putR2Object(stored, Buffer.from(buf), spec.mime);
   const a = await one(db, "INSERT INTO attachments (ls_id, kind, filename, stored_name, size, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",
     [lsId, String(form["kind"] ?? "Bukti Pemeriksaan").slice(0, 50), name.slice(0, 200), stored, file.size, user.username]);
   await audit(db, user.username, "UPLOAD", "Attachment", a.id, `${l.ls_number}: ${name}`);
@@ -249,7 +245,17 @@ ls.get("/api/attachments/:id", authed(), async (c) => {
   const db = getPool();
   const a = await one(db, "SELECT * FROM attachments WHERE id=$1", [idOf(c)]);
   if (!a) throw new HttpError(404, "File tidak ditemukan");
-  const data = await blobStore().get(a.stored_name, { type: "arrayBuffer" });
+  let data = await getR2Object(a.stored_name);
+  // Backward compatibility: older attachment objects remain in Netlify Blobs
+  // until they are copied to R2. New uploads are written only to R2.
+  if (!data) {
+    try {
+      const legacy = await getStore("attachments").get(a.stored_name, { type: "arrayBuffer" });
+      if (legacy) data = Buffer.from(legacy);
+    } catch {
+      // Legacy storage may be unavailable in local development.
+    }
+  }
   if (!data) throw new HttpError(404, "File tidak ditemukan");
   await audit(db, c.get("user").username, "DOWNLOAD", "Attachment", a.id);
   const ext = a.stored_name.slice(a.stored_name.lastIndexOf("."));
