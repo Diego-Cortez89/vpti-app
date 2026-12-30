@@ -235,6 +235,7 @@ export function Admin({ token, user }: P) {
   const patch = (id: number, body: object) => call(() => api(`/api/users/${id}`, token, { method: "PATCH", body }));
   return (
     <div className="space-y-5">
+      {user.role === "admin" ? <RegistrationQueue token={token} /> : null}
       {err && <p className="text-sm bg-red-50 text-red-700 rounded px-3 py-2">{err}</p>}
       {isAdmin && (
         <section className="bg-white rounded-xl shadow-sm p-4 space-y-3">
