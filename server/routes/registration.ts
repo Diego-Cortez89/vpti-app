@@ -4,9 +4,9 @@ import { randomUUID } from "node:crypto";
 import { getPool, one } from "../db";
 import { HttpError } from "../errors";
 import { audit } from "../services";
-import { authed, hashPassword, validatePassword } from "../security";
+import { authed, hashPassword, validatePassword, type AppEnv } from "../security";
 
-export const registration = new Hono();
+export const registration = new Hono<AppEnv>();
 const TYPES: Record<string, { mime: string; magic: number[] }> = {
   ".pdf": { mime: "application/pdf", magic: [0x25, 0x50, 0x44, 0x46] },
   ".jpg": { mime: "image/jpeg", magic: [0xff, 0xd8] },
