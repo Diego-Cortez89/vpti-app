@@ -184,6 +184,31 @@ export function Reports({ token, tick }: P) {
 }
 
 type Audit = { user: string; action: string; entity: string | null; entity_id: number | null; detail: string | null; at: string };
+
+type RegistrationRow = { id:number; username:string; business_type:string; company_name:string; nib:string; npwp:string; api_type:string; province:string; city:string; company_address:string; company_email:string; company_phone:string; pic_name:string; pic_email:string; pic_phone:string; status:string; created_at:string; documents:{id:number;kind:string;filename:string;size:number}[] };
+function RegistrationQueue({ token }: { token:string }) {
+  const [rows,setRows] = useState<RegistrationRow[]>([]);
+  const [err,setErr] = useState("");
+  const load = () => api<RegistrationRow[]>("/api/registrations",token).then(setRows).catch(e=>setErr((e as Error).message));
+  useEffect(()=>{load();},[token]);
+  const decide = async (id:number,status:"Disetujui"|"Ditolak") => {
+    const note = status === "Ditolak" ? prompt("Alasan penolakan (minimal 5 karakter):") : (prompt("Catatan verifikasi (opsional):") ?? "");
+    if (note === null) return;
+    try { await api(`/api/registrations/${id}`,token,{method:"PATCH",body:{status,note}}); load(); }
+    catch(e) { setErr((e as Error).message); }
+  };
+  return <section className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
+    <div className="flex items-center justify-between"><div><h3 className="font-semibold">Pendaftaran perusahaan</h3><p className="text-xs text-slate-400">Verifikasi data sebelum mengaktifkan akun pengguna.</p></div><Btn tone="ghost" onClick={load}>Muat ulang</Btn></div>
+    {err && <p className="text-sm text-red-600">{err}</p>}
+    {!rows.length && <p className="py-4 text-center text-sm text-slate-400">Belum ada pendaftaran atau data tidak dapat dimuat.</p>}
+    <div className="space-y-3">{rows.map(r=><div key={r.id} className="rounded-lg border border-white/10 bg-slate-950/30 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2"><div><b>{r.company_name}</b><div className="text-xs text-slate-400">{r.business_type} • {r.api_type} • NIB {r.nib}</div></div><span className={r.status==="Disetujui"?"text-xs text-emerald-300":r.status==="Ditolak"?"text-xs text-rose-300":"text-xs text-amber-300"}>{r.status}</span></div>
+      <div className="mt-2 grid gap-1 text-xs text-slate-300 sm:grid-cols-2"><div>NPWP: {r.npwp}</div><div>Lokasi: {r.city}, {r.province}</div><div>Email perusahaan: {r.company_email}</div><div>Telepon: {r.company_phone}</div><div>PIC: {r.pic_name} ({r.pic_email})</div><div>Akun: {r.username}</div><div className="sm:col-span-2">Alamat: {r.company_address}</div><div className="sm:col-span-2">Dokumen: {r.documents?.map(d=>d.kind+": "+d.filename).join(" • ")}</div></div>
+      {r.status==="Menunggu Verifikasi" && <div className="mt-3 flex gap-2"><Btn tone="ok" onClick={()=>decide(r.id,"Disetujui")}>Setujui & aktifkan akun</Btn><Btn tone="danger" onClick={()=>decide(r.id,"Ditolak")}>Tolak</Btn></div>}
+    </div>)}</div>
+  </section>;
+}
+
 export function Admin({ token, user }: P) {
   const [users, setUsers] = useState<User[]>([]);
   const [audit, setAudit] = useState<Audit[]>([]);
