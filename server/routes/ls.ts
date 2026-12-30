@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { getStore } from "@netlify/blobs";
 import { putR2Object, getR2Object } from "../r2";
 import { randomUUID } from "node:crypto";
 import { MAX_UPLOAD_MB } from "../config";
@@ -244,7 +245,17 @@ ls.get("/api/attachments/:id", authed(), async (c) => {
   const db = getPool();
   const a = await one(db, "SELECT * FROM attachments WHERE id=$1", [idOf(c)]);
   if (!a) throw new HttpError(404, "File tidak ditemukan");
-  const data = await getR2Object(a.stored_name);
+  let data = await getR2Object(a.stored_name);
+  // Backward compatibility: older attachment objects remain in Netlify Blobs
+  // until they are copied to R2. New uploads are written only to R2.
+  if (!data) {
+    try {
+      const legacy = await getStore("attachments").get(a.stored_name, { type: "arrayBuffer" });
+      if (legacy) data = Buffer.from(legacy);
+    } catch {
+      // Legacy storage may be unavailable in local development.
+    }
+  }
   if (!data) throw new HttpError(404, "File tidak ditemukan");
   await audit(db, c.get("user").username, "DOWNLOAD", "Attachment", a.id);
   const ext = a.stored_name.slice(a.stored_name.lastIndexOf("."));
