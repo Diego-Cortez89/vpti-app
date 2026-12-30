@@ -98,10 +98,10 @@ export default function App() {
   const [tick, setTick] = useState(0);
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [registering, setRegistering] = useState(false);
+  const [registering, setRegistering] = useState(window.location.pathname === "/register");
 
   if (!token || !user)
-    return registering ? <Register onBack={() => setRegistering(false)} /> : <Login onRegister={() => setRegistering(true)} onLogin={(t, u) => { sessionStorage.setItem("token", t); sessionStorage.setItem("user", JSON.stringify(u)); setToken(t); setUser(u); }} />;
+    return registering ? <Register onBack={() => { history.pushState({}, "", "/"); setRegistering(false); }} /> : <Login onRegister={() => { history.pushState({}, "", "/register"); setRegistering(true); }} onLogin={(t, u) => { sessionStorage.setItem("token", t); sessionStorage.setItem("user", JSON.stringify(u)); setToken(t); setUser(u); }} />;
 
   const logout = () => { sessionStorage.clear(); location.reload(); };
   const P = { token, user, open: setDetail, tick };
