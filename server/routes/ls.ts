@@ -208,7 +208,7 @@ ls.post("/api/revisions/:id/decide", authed(...APPROVER), async (c) => {
   }));
 });
 
-// ---------- Lampiran (Netlify Blobs) ----------
+// ---------- Lampiran (Cloudflare R2 private bucket) ----------
 const ALLOWED: Record<string, { magic: number[]; mime: string }> = {
   ".pdf": { magic: [0x25, 0x50, 0x44, 0x46], mime: "application/pdf" },
   ".png": { magic: [0x89, 0x50, 0x4e, 0x47], mime: "image/png" },
