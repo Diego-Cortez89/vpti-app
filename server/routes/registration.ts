@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { getPool, one } from "../db";
 import { HttpError } from "../errors";
 import { audit } from "../services";
-import { hashPassword, validatePassword } from "../security";
+import { authed, hashPassword, validatePassword } from "../security";
 
 export const registration = new Hono();
 const TYPES: Record<string, { mime: string; magic: number[] }> = {
@@ -83,4 +83,31 @@ registration.post("/api/register", async (c) => {
     if (e instanceof HttpError) throw e;
     throw e;
   }
+});
+
+
+registration.get("/api/registrations", authed("admin"), async (c) => {
+  const rows = await getPool().query(`SELECT r.*, COALESCE(json_agg(json_build_object('id',d.id,'kind',d.kind,'filename',d.filename,'size',d.size)) FILTER (WHERE d.id IS NOT NULL),'[]') AS documents
+    FROM registrations r LEFT JOIN registration_documents d ON d.registration_id=r.id
+    GROUP BY r.id ORDER BY r.created_at DESC LIMIT 200`);
+  return c.json(rows.rows);
+});
+
+registration.patch("/api/registrations/:id", authed("admin"), async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, "ID pendaftaran tidak valid");
+  const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+  const status = String(body.status ?? "");
+  const note = str(body.note);
+  if (!["Disetujui", "Ditolak"].includes(status)) throw new HttpError(422, "Status harus Disetujui atau Ditolak");
+  const db = getPool();
+  const row = await one(db, "SELECT * FROM registrations WHERE id=$1", [id]);
+  if (!row) throw new HttpError(404, "Pendaftaran tidak ditemukan");
+  if (row.status !== "Menunggu Verifikasi") throw new HttpError(409, "Pendaftaran sudah diproses");
+  if (status === "Ditolak" && note.length < 5) throw new HttpError(422, "Alasan penolakan minimal 5 karakter");
+  await db.query("UPDATE registrations SET status=$1, reviewed_by=$2, reviewed_at=now(), review_note=$3 WHERE id=$4",
+    [status, c.get("user").username, note || null, id]);
+  await db.query("UPDATE users SET active=$1 WHERE lower(username)=lower($2)", [status === "Disetujui", row.username]);
+  await audit(db, c.get("user").username, "REGISTRATION_" + status.toUpperCase(), "Registration", id, row.company_name + (note ? " | " + note : ""));
+  return c.json({ message: status === "Disetujui" ? "Pendaftaran disetujui. Akun telah diaktifkan." : "Pendaftaran ditolak. Akun tetap nonaktif." });
 });
