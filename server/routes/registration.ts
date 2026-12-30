@@ -111,3 +111,20 @@ registration.patch("/api/registrations/:id", authed("admin"), async (c) => {
   await audit(db, c.get("user").username, "REGISTRATION_" + status.toUpperCase(), "Registration", id, row.company_name + (note ? " | " + note : ""));
   return c.json({ message: status === "Disetujui" ? "Pendaftaran disetujui. Akun telah diaktifkan." : "Pendaftaran ditolak. Akun tetap nonaktif." });
 });
+
+
+registration.get("/api/registration-documents/:id", authed("admin"), async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, "Dokumen tidak ditemukan");
+  const doc = await one(getPool(), "SELECT * FROM registration_documents WHERE id=$1", [id]);
+  if (!doc) throw new HttpError(404, "Dokumen tidak ditemukan");
+  const data = await getStore("attachments").get(doc.stored_name, { type: "arrayBuffer" });
+  if (!data) throw new HttpError(404, "File tidak ditemukan di penyimpanan");
+  await audit(getPool(), c.get("user").username, "REGISTRATION_DOCUMENT_DOWNLOAD", "RegistrationDocument", id, doc.filename);
+  return new Response(data, { headers: {
+    "Content-Type": doc.mime_type,
+    "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(doc.filename)}`,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store"
+  }});
+});
