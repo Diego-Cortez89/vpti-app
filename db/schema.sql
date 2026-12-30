@@ -3,6 +3,19 @@ CREATE TABLE IF NOT EXISTS users (
   role VARCHAR(20) NOT NULL, password_hash VARCHAR(200) NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
   token_version INT NOT NULL DEFAULT 0);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS registrations (
+  id SERIAL PRIMARY KEY, username VARCHAR(50) NOT NULL UNIQUE, business_type VARCHAR(30) NOT NULL,
+  company_name VARCHAR(150) NOT NULL, nib VARCHAR(30) NOT NULL, npwp VARCHAR(16) NOT NULL, api_type VARCHAR(20) NOT NULL,
+  province VARCHAR(80) NOT NULL, city VARCHAR(100) NOT NULL, company_address TEXT NOT NULL, postal_code VARCHAR(10) NOT NULL,
+  company_email TEXT NOT NULL, company_phone VARCHAR(40) NOT NULL, fax VARCHAR(40) NOT NULL,
+  pic_name VARCHAR(100) NOT NULL, pic_id VARCHAR(16), pic_email VARCHAR(254) NOT NULL, pic_phone VARCHAR(40) NOT NULL,
+  agreement_accepted BOOLEAN NOT NULL DEFAULT FALSE, status VARCHAR(30) NOT NULL DEFAULT 'Menunggu Verifikasi',
+  reviewed_by VARCHAR(50), reviewed_at TIMESTAMPTZ, review_note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_registrations_status ON registrations(status,created_at DESC);
+CREATE TABLE IF NOT EXISTS registration_documents (
+  id SERIAL PRIMARY KEY, registration_id INT NOT NULL REFERENCES registrations(id) ON DELETE CASCADE,
+  kind VARCHAR(20) NOT NULL, filename VARCHAR(180) NOT NULL, stored_name VARCHAR(100) NOT NULL,
+  size INT NOT NULL, mime_type VARCHAR(80) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS pi (
   id SERIAL PRIMARY KEY, pi_number VARCHAR(30) UNIQUE NOT NULL, customer VARCHAR(100) NOT NULL, commodity VARCHAR(100) NOT NULL);
 CREATE TABLE IF NOT EXISTS ls (
