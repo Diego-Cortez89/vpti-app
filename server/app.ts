@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { getPool } from "./db";
 import { HttpError } from "./errors";
 import { auth } from "./routes/auth";
+import { registration } from "./routes/registration";
 import { ls } from "./routes/ls";
 import { monitoring } from "./routes/monitoring";
 import { reports } from "./routes/reports";
@@ -33,4 +34,4 @@ app.get("/api/health", async (c) => {
   return c.json({ status: "ok", db: "ok", version: "2.0.0" });
 });
 
-for (const r of [auth, ls, monitoring, reports]) app.route("/", r);
+for (const r of [auth, registration, ls, monitoring, reports]) app.route("/", r);
